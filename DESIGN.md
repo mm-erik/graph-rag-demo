@@ -44,6 +44,9 @@ isolated as citable units, chunk id = `uuid5(NAMESPACE_URL, "urn:chunk:{document
 Folders are generic at any depth. After the walk, **one cheap LLM call per depth level**
 inspects that level's sibling names and infers its semantics ("depth 1 looks like Client",
 "depth 2 looks like Year"), stored as `inferred_level` + confidence on each Folder node.
+A depth that holds several kinds of folder — clients beside manufacturers — is named a
+sibling group at a time, all of the depth's groups in that one call, since one noun per
+depth would be silently wrong for the groups it does not describe.
 Overridable via `ingest --levels Client,Year,Project` (falls back to inference beyond the
 declared depth).
 

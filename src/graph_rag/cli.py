@@ -100,7 +100,13 @@ from graph_rag.graph.summaries import (
 from graph_rag.graph.traversal import GraphEntityGraph
 from graph_rag.hierarchy import Hierarchy, build_hierarchy, walk_documents
 from graph_rag.ingestion import ContentReport, DocumentContent, ingest_contents
-from graph_rag.levels import Level, LevelSample, infer_levels, parse_level_names
+from graph_rag.levels import (
+    UNKNOWN_LEVEL,
+    Level,
+    LevelSample,
+    infer_levels,
+    parse_level_names,
+)
 from graph_rag.mistral_check import verify_models
 from graph_rag.parsing import ParsedDocument, make_chunker, make_parser, parse_file
 from graph_rag.pipeline import Pipeline, embedder_for, open_pipeline
@@ -690,18 +696,23 @@ def _levels_hint(count: int) -> str:
 def _needs_model(
     samples: list[LevelSample], overrides: list[str], settings: Settings
 ) -> bool:
-    """Whether any level is left for the model — and whether we can actually call it."""
-    if len(samples) <= len(overrides):
+    """Whether any level is left for the model — and whether we can actually call it.
+
+    Counted in depths, not in samples: an override names a depth and covers every group
+    at it, and a corpus whose depth 2 holds four groups still costs one call.
+    """
+    depths = len({sample.depth for sample in samples})
+    if depths <= len(overrides):
         return False
     if not settings.mistral.api_key:
         console.print(
             "[bold red]MISTRAL_API_KEY is not set[/bold red] — cannot infer level names "
-            f"for {len(samples) - len(overrides)} of {len(samples)} levels."
+            f"for {depths - len(overrides)} of {depths} levels."
         )
         console.print(
             "The folder structure above is written; only the level names are missing. "
             "Set the key and re-run, or name every level explicitly — this corpus has "
-            f'{len(samples)}: [dim]--levels "{_levels_hint(len(samples))}"[/dim]'
+            f'{depths}: [dim]--levels "{_levels_hint(depths)}"[/dim]'
         )
         raise typer.Exit(code=1)
     return True
@@ -710,42 +721,93 @@ def _needs_model(
 def _print_levels(
     samples: list[LevelSample], levels: list[Level], labelled: int
 ) -> None:
-    """Report what each level was named, how sure the model was, and what it cost."""
-    by_depth = {sample.depth: sample for sample in samples}
+    """Report what each level was named, how sure the model was, and what it cost.
+
+    One row per depth *and name*, because a depth can now mean more than one thing: a
+    row each for `Jahr` and `Maschinentyp` at depth 2 is the whole point of the pass,
+    and one row per sibling group would bury it under a row per machine type.
+    """
+    by_parent = {parent: sample for sample in samples for parent in sample.parents}
+    rows: dict[tuple[int, str], list[Level]] = {}
+    for level in levels:
+        rows.setdefault((level.depth, level.name), []).append(level)
+
     table = Table(title="Hierarchy levels")
     table.add_column("depth", justify="right")
     table.add_column("level")
     table.add_column("confidence", justify="right")
     table.add_column("source")
     table.add_column("example folders")
-    for level in levels:
-        shaky = level.source == "inferred" and level.confidence < LOW_CONFIDENCE
+    for (depth, name), group in sorted(rows.items()):
+        # The least confident of the groups sharing a name, so a row an operator can
+        # trust is one where *every* group behind it was named confidently.
+        confidence = min(level.confidence for level in group)
+        shaky = any(level.source == "inferred" for level in group) and (
+            confidence < LOW_CONFIDENCE
+        )
         colour = "yellow" if shaky else "green"
+        examples = [
+            folder
+            for level in group
+            for parent in level.parents
+            if parent in by_parent
+            for folder in by_parent[parent].names
+        ]
         table.add_row(
-            str(level.depth),
-            f"[{colour}]{level.name}[/{colour}]",
-            f"{level.confidence:.2f}",
-            level.source,
-            ", ".join(by_depth[level.depth].names[:3]),
+            str(depth),
+            f"[{colour}]{name}[/{colour}]",
+            f"{confidence:.2f}",
+            "/".join(sorted({level.source for level in group})),
+            ", ".join(dict.fromkeys(examples[:3])),
         )
     console.print(table)
     console.print(f"{labelled} folder nodes labelled.")
 
-    inferred = [level for level in levels if level.source == "inferred"]
+    # One call per depth, whatever the groups: the groups of a depth are described side
+    # by side in a single prompt, which is both what keeps the cost in depths and what
+    # makes two manufacturers' machine types come back with the same name.
+    calls = len({level.depth for level in levels if level.source == "inferred"})
     console.print(
-        f"[dim]{len(inferred)} model call(s) — one per level, not per folder.[/dim]"
+        f"[dim]{calls} model call(s) — one per level, not per folder.[/dim]"
     )
-    for level in levels:
-        if level.note:
-            console.print(
-                f"[red]Level {level.depth} could not be named[/red]: {level.note}"
-            )
+    # A note on a named level is not a failure — a group past the prompt's cap carries
+    # one saying where its name came from — so only an unnamed one is reported in red.
+    for note in dict.fromkeys(
+        (level.depth, level.name == UNKNOWN_LEVEL, level.note)
+        for level in levels
+        if level.note
+    ):
+        depth, unnamed, text = note
+        console.print(
+            f"[red]Level {depth} could not be named[/red]: {text}"
+            if unnamed
+            else f"[dim]Level {depth}: {text}[/dim]"
+        )
+    inferred = [level for level in levels if level.source == "inferred"]
     if any(level.confidence < LOW_CONFIDENCE for level in inferred):
         console.print(
             "[yellow]Some levels were inferred with low confidence.[/yellow] Override "
             "them before demoing, correcting whichever is wrong: "
-            f'[dim]--levels "{",".join(level.name for level in levels)}"[/dim]'
+            f'[dim]--levels "{_levels_override_hint(levels)}"[/dim]'
         )
+
+
+def _levels_override_hint(levels: list[Level]) -> str:
+    """The `--levels` list that would reproduce what was just inferred.
+
+    An override names a whole depth, so a depth that came back meaning two things has
+    to be offered as one name here — the most widely used of them. The operator who
+    takes this hint is overriding that split away deliberately, which is the escape
+    hatch working as intended rather than a silent loss.
+    """
+    chosen = []
+    for depth in sorted({level.depth for level in levels}):
+        here = [level for level in levels if level.depth == depth]
+        counts: dict[str, int] = {}
+        for level in here:
+            counts[level.name] = counts.get(level.name, 0) + len(level.parents)
+        chosen.append(max(counts, key=lambda name: (counts[name], name)))
+    return ",".join(chosen)
 
 
 async def _ingest_contents(

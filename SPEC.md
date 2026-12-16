@@ -161,7 +161,9 @@ An explicit ordered list of level names may be supplied at ingestion time to ove
 falling back to inference for any depth beyond the supplied list.
 
 Rationale: "point it at any folder tree and it works out what the levels mean" is a materially
-better demo than "configure your schema first", and costs one small call per level.
+better demo than "configure your schema first", and costs one small call per level — one
+per depth, naming each group of siblings at that depth, however many kinds of folder the
+depth turns out to hold.
 
 ### Entity extraction
 

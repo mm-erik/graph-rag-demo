@@ -177,8 +177,24 @@ and answers with a noun and a confidence. A four-level corpus of a thousand fold
 four calls. The chat-tier model is used rather than the extraction-tier one: this is
 low-volume and its output is read aloud to the audience.
 
+**A level belongs to a group of siblings, not to a depth.** One depth can hold more than
+one kind of folder, and this corpus is built that way: clients stand beside manufacturers
+at depth 1, which makes depth 2 years under the one and machine types under the other. A
+single name per depth would have to be wrong for half the corpus — and wrong without a
+symptom, since the label is what an answer cites (*"Jahr XTC27"*) and what the clarifier
+reads to decide whether a question is asking for a list. So the unit named is the set of
+folders under one parent, merged with every other set at that depth carrying the same
+names: the four clients all holding `2022/2023/2024` are one level, not four.
+
+The groups of a depth are described side by side in **one** prompt, which is what keeps
+the cost in depths rather than in folders — and what makes two manufacturers' machine
+types come back under the same noun, where separate calls could answer "Baureihe" for one
+and "Maschinentyp" for the other. `status` and the ingest table then show a row per depth
+*and name*: depth 2 as both `Jahr` and `Maschinentyp` is the honest report.
+
 **The override is the escape hatch.** A bad inference must not derail a live demo, so
-`--levels` bypasses the model entirely for the depths it covers:
+`--levels` bypasses the model entirely for the depths it covers, naming every group at
+those depths:
 
 ```sh
 just ingest corpus --levels "Kunde,Jahr,Projekt"   # 0 model calls
