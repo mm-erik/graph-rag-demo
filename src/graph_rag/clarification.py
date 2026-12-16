@@ -39,33 +39,18 @@ from itertools import combinations
 _NON_WORD = re.compile(r"[^0-9a-z]+")
 _GERMAN_FOLDING = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"}
 
-#: A question containing one of these is asking for the list, not for one of its items.
-#: Deliberately a short, readable list of German cues rather than a model call: the
-#: check runs on every question before anything is retrieved, and a clarifier that
-#: costs a round trip would be turned off.
-#:
-#: Each cue is every phrase that must be present, in any order and not necessarily
-#: adjacent. That is what `gibt es` needs: on its own it is ordinary German for "is
-#: there", and "gibt es fuer ZM3K einen Wartungsplan?" asks about one thing rather than
-#: for a list. Paired with `welche` or `alle` it reaches the enumerations the explicit
-#: "welche <noun>" entries cannot list in advance ("welche Werkzeuge gibt es dazu?").
-#: The verb is paired on its own rather than as "gibt es", because German puts it last
-#: in the relative clause that phrases the same request ("alle, die es dazu gibt").
-ENUMERATING_CUES: tuple[tuple[str, ...], ...] = (
-    ("welche modelle",),
-    ("welche varianten",),
-    ("welche ausfuehrungen",),
-    ("welche maschinen",),
-    ("welche projekte",),
-    ("welche optionen",),
-    ("welche baureihen",),
-    ("liste",),
-    ("uebersicht",),
-    ("alle modelle",),
-    ("alle varianten",),
-    ("gibt", "welche"),
-    ("gibt", "alle"),
-)
+#: A question containing one of these is asking for a list, whatever the corpus holds
+#: below the folder it names. Deliberately a short, readable list rather than a model
+#: call: the check runs on every question before anything is retrieved, and a clarifier
+#: that costs a round trip would be turned off.
+ENUMERATING_CUES: tuple[str, ...] = ("liste", "uebersicht")
+
+#: Endings that turn a level's name into the plural that asks for its members. German
+#: forms the plural several ways and this does not know which a given noun takes, so it
+#: generates all of them and matches on whole tokens: `Modell` reaches `Modelle` and
+#: `Modellen`, `Variante` reaches `Varianten`, `Jahr` reaches `Jahre` — and none of them
+#: reaches `Jahresbericht`, which a prefix test would have read as asking for the years.
+_PLURAL_ENDINGS = ("e", "en", "n", "er", "s")
 
 
 def _fold(text: str) -> str:
@@ -262,21 +247,49 @@ def _narrow(
     return narrowed or list(candidates)
 
 
-def is_enumerating(question: str) -> bool:
-    """Whether the question is asking for a list rather than for one of its items.
+def _plurals(level: str) -> frozenset[tuple[str, ...]]:
+    """The token runs that ask for a level's members rather than for one of them.
 
-    A cue fires when every phrase it lists is present. Phrases are matched the same way
-    folder names are — on whole token runs. A substring test reads
-    `liste` inside `Ersatzteilliste`, `Preisliste` and `Stueckliste`, and suppressing
-    the clarification is the one direction that fails silently: the question goes on to
-    be answered from whichever branch happened to rank. Missing a cue only costs an
-    unnecessary ask-back, so this errs towards asking.
+    Only the plurals, never the bare level name: "Welches Modell ist das?" asks which
+    one, which is precisely the question that has to be put back.
+    """
+    singular = tokens(level)
+    if not singular:
+        return frozenset()
+    stem, last = singular[:-1], singular[-1]
+    return frozenset(
+        (*stem, last + ending) for ending in _PLURAL_ENDINGS
+    )
+
+
+def is_enumerating(question: str, level: str | None = None) -> bool:
+    """Whether the question asks for the list the clarification would offer.
+
+    `level` is the name of the level those choices sit on — "Modell", "Projekt". Naming
+    it in the plural is what makes a question an enumeration here: the list is the
+    answer, and demanding one of its items first would be absurd. Asking for *any* other
+    list is not the same thing. "Welche Werkzeuge gibt es dazu?" about a machine type
+    with two models is still a question about one of them, because the tools differ per
+    model — answering it whole would describe a machine nobody asked about.
+
+    Reading the level out of the corpus is also what keeps this from being a vocabulary.
+    A list of German nouns cannot be completed and cannot travel: the cues it needs are
+    exactly the level names a differently nested corpus would label itself with. A level
+    whose inference failed has no name to offer, and the question is then put back where
+    it would once have been answered — the direction this is willing to be wrong in.
+
+    Phrases are matched the same way folder names are — on whole token runs. A substring
+    test reads `liste` inside `Ersatzteilliste`, `Preisliste` and `Stueckliste`, and
+    suppressing the clarification is the one direction that fails silently: the question
+    goes on to be answered from whichever branch happened to rank. Missing a cue only
+    costs an unnecessary ask-back, so this errs towards asking.
     """
     asked = tokens(question)
-    return any(
-        all(_contains_run(asked, tokens(phrase)) for phrase in cue)
-        for cue in ENUMERATING_CUES
-    )
+    if any(_contains_run(asked, tokens(cue)) for cue in ENUMERATING_CUES):
+        return True
+    if level is None:
+        return False
+    return any(_contains_run(asked, plural) for plural in _plurals(level))
 
 
 def _choice(folder: Folder) -> Choice:
@@ -358,8 +371,6 @@ def clarify(question: str, folders: Sequence[Folder]) -> Clarification | None:
     target = targets[0]
     if target.is_leaf:
         return None
-    if is_enumerating(question):
-        return None  # the list below it *is* the answer
     if any(name in target.children for name in named):
         return None
 
@@ -367,6 +378,10 @@ def clarify(question: str, folders: Sequence[Folder]) -> Clarification | None:
     if not choices:
         return None
     word = _level_word(choices, "Eintrag")
+    # After the choices are known, not before: whether the question is asking for a list
+    # is only answerable against the list this would offer.
+    if is_enumerating(question, word):
+        return None  # the list below it *is* the answer
     return Clarification(
         kind="underspecified",
         named=target.name,

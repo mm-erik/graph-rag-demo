@@ -110,8 +110,17 @@ def test_a_question_asking_for_the_list_is_answered_not_bounced():
     but "welche Modelle gibt es" is asking for exactly that list, and demanding one of
     its items first would be absurd."""
     assert clarify("Welche Modelle gibt es zu VR88D?", CORPUS) is None
-    assert is_enumerating("Welche Modelle gibt es zu VR88D?")
-    assert not is_enumerating("was wiegt ein VR88D K4R?")
+    assert is_enumerating("Welche Modelle gibt es zu VR88D?", "Modell")
+    assert not is_enumerating("was wiegt ein VR88D K4R?", "Modell")
+
+
+def test_only_the_plural_of_the_level_asks_for_the_level():
+    """"Welches Modell ist das?" names the level too, in the singular — and that is the
+    question being put back, not a request for the list."""
+    assert not is_enumerating("Welches Modell ist das?", "Modell")
+    assert is_enumerating("Welche Varianten hat das?", "Variante")
+    # A prefix test would read this as asking for the years.
+    assert not is_enumerating("Gibt es dazu einen Jahresbericht?", "Jahr")
 
 
 def test_the_deepest_named_folder_decides_what_is_asked():
@@ -244,12 +253,39 @@ def test_asking_whether_one_thing_exists_is_not_asking_for_a_list():
     assert clarification.named == "ZM3K"
 
 
-def test_a_paired_cue_still_reaches_enumerations_the_list_cannot_name():
-    """Paired with "welche" or "alle" the same words do mean the list — and reach the
-    nouns the explicit "welche <noun>" entries could never enumerate in advance."""
-    assert is_enumerating("Welche Modelle gibt es zu VR88D?")
-    assert is_enumerating("Welche Werkzeuge gibt es dazu?")
-    assert is_enumerating("Nenn mir alle Baugruppen, die es zu VR88D gibt.")
+def test_a_singular_question_is_not_an_enumeration_for_containing_two_words():
+    """"gibt" and "welche" both appear in "Welche Garantie gibt es auf ZM3K?", which
+    asks about one thing. Firing on the pair wherever the two stood suppressed the
+    clarification `ZM3K` needs, and the question was answered from whichever of its two
+    models happened to rank — the same silent failure bare "gibt es" caused."""
+    for question in (
+        "Welche Garantie gibt es auf ZM3K?",
+        "Welche Wartungsintervalle gibt es fuer ZM3K?",
+        "Welche Leistung hat das ZM3K und gibt es dazu ein Datenblatt?",
+    ):
+        clarification = clarify(question, CORPUS)
+
+        assert clarification is not None, question
+        assert clarification.named == "ZM3K"
+
+
+def test_asking_for_some_other_list_is_not_asking_for_this_one():
+    """`ZM3K` is two models whose tools differ. "Welche Werkzeuge gibt es dazu?" wants a
+    list, but not the list this would offer, and answering it whole would describe a
+    machine nobody asked about."""
+    assert not is_enumerating("Welche Werkzeuge gibt es dazu?", "Modell")
+
+    clarification = clarify("Welche Werkzeuge gibt es zu ZM3K?", CORPUS)
+
+    assert clarification is not None
+    assert clarification.named == "ZM3K"
+
+
+def test_a_level_name_travels_where_a_vocabulary_of_nouns_could_not():
+    """The cues are read out of the corpus, so a differently nested one is served
+    without an edit here — which a hand-kept list of German nouns could never be."""
+    assert is_enumerating("Welche Standorte gibt es dazu?", "Standort")
+    assert is_enumerating("Nenn mir alle Pruefberichte.", "Pruefbericht")
 
 
 def test_the_ambiguous_message_counts_what_it_is_showing():
