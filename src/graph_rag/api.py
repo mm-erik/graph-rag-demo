@@ -360,6 +360,7 @@ def _clarification_payload(clarification: Clarification | None) -> dict[str, Any
                 "path": choice.path,
                 "context": choice.context,
                 "level": choice.level,
+                "qualified": choice.qualified,
             }
             for choice in clarification.choices
         ],

@@ -1757,13 +1757,16 @@ def _print_clarification(clarification: Clarification) -> None:
     console.print(f"[bold yellow]{clarification.question}[/bold yellow]")
     table = Table(box=None, pad_edge=False)
     table.add_column(clarification.choices[0].level or "Treffer", style="bold")
-    table.add_column("Ablage")
+    # The qualified form rather than the bare context, because this column is meant to
+    # be retyped. When the name itself is what was ambiguous, every row here carries the
+    # same one, and "ask again with one of these names" hands back the same question.
+    table.add_column("Erneut fragen mit")
     for choice in clarification.choices:
-        table.add_row(choice.name, choice.context)
+        table.add_row(choice.name, choice.qualified)
     console.print(table)
     console.print(
-        "[dim]Die Frage mit einem dieser Namen erneut stellen — oder mit "
-        "`--no-clarify` trotzdem antworten lassen.[/dim]"
+        "[dim]Die Frage mit einem dieser vollständigen Namen erneut stellen — oder "
+        "mit `--no-clarify` trotzdem antworten lassen.[/dim]"
     )
 
 

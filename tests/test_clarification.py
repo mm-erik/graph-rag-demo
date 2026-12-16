@@ -248,6 +248,38 @@ def test_a_year_stays_an_axis_when_the_level_is_wide_enough():
     assert clarify("Welche Risiken wurden 2023 gemeldet?", CORPUS) is None
 
 
+def test_every_choice_offered_can_actually_be_asked_for():
+    """The property that makes a clarification a question rather than a dead end: each
+    row it prints must resolve when it is asked back. The bare name does not — every
+    `B2BC` row is called `B2BC`, so re-asking returns the same clarification — which is
+    why the choices carry the qualified form."""
+    for question in (
+        "was weisst du zu B2BC?",
+        "was weisst du zu XTC27?",
+        "worum geht es in Projekt Atlas?",
+        "was weisst du zu ZM3K?",
+    ):
+        clarification = clarify(question, CORPUS)
+        assert clarification is not None, question
+
+        for choice in clarification.choices:
+            assert clarify(choice.qualified, CORPUS) is None, choice.qualified
+
+
+def test_the_bare_name_is_the_dead_end_the_qualified_form_avoids():
+    """Stated outright, because it is the thing that looked like it worked: asking
+    again with the ambiguous name returns the identical clarification."""
+    clarification = clarify("was weisst du zu B2BC?", CORPUS)
+
+    assert clarification is not None
+    assert {choice.name for choice in clarification.choices} == {"B2BC"}
+    assert clarify("B2BC", CORPUS) == clarification
+    assert {choice.qualified for choice in clarification.choices} == {
+        "Hagedorn XTC27 B2BC",
+        "Pleickner ZM3K B2BC",
+    }
+
+
 def test_a_name_repeated_only_inside_one_client_is_untouched():
     """`Projekt Kompass` recurs across one client's years. It shares a vocabulary with
     its other occurrences, but it never leaves its branch, so it is not an axis the

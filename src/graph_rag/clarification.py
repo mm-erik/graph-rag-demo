@@ -99,6 +99,14 @@ class Choice:
     #: Where it sits, for a reader who needs to tell two identical names apart.
     context: str
     level: str | None = None
+    #: The name with everything above it — the phrase that asks for *this* one.
+    #:
+    #: A clarification has to offer a way out, and the name alone often is not one:
+    #: when `B2BC` is ambiguous, every choice offered for it is called `B2BC`, so
+    #: asking again with one of those names returns the same clarification. Names in a
+    #: question narrow each other, which is what makes the ancestry the escape —
+    #: "Hagedorn XTC27 B2BC" resolves where "B2BC" cannot.
+    qualified: str = ""
 
 
 @dataclass(frozen=True)
@@ -303,6 +311,7 @@ def _choice(folder: Folder) -> Choice:
         path=folder.path,
         context=" › ".join(folder.ancestry[:-1]) or folder.name,
         level=folder.level,
+        qualified=" ".join(folder.ancestry) or folder.name,
     )
 
 
