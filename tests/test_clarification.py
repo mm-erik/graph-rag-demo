@@ -200,3 +200,26 @@ def test_a_paired_cue_still_reaches_enumerations_the_list_cannot_name():
     assert is_enumerating("Welche Modelle gibt es zu VR88D?")
     assert is_enumerating("Welche Werkzeuge gibt es dazu?")
     assert is_enumerating("Nenn mir alle Baugruppen, die es zu VR88D gibt.")
+
+
+def test_the_ambiguous_message_counts_what_it_is_showing():
+    """`XTC27` matches two manufacturers and offers the four models below them. One
+    number cannot describe both, and the reader sees the list — so a count that only
+    says "2" above four rows is read as counting the rows."""
+    clarification = clarify("was weisst du zu XTC27?", CORPUS)
+
+    assert clarification is not None
+    assert len(clarification.choices) == 4
+    assert "2-mal" in clarification.question
+    assert "4 Einträge" in clarification.question
+
+
+def test_a_name_whose_matches_are_leaves_keeps_the_one_count():
+    """`B2BC` matches two leaves and offers those two. There is nothing below them, so
+    a second number would be the same number twice."""
+    clarification = clarify("was weisst du zu B2BC?", CORPUS)
+
+    assert clarification is not None
+    assert len(clarification.choices) == 2
+    assert "2-mal" in clarification.question
+    assert "Einträge" not in clarification.question

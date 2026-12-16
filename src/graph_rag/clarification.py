@@ -315,13 +315,21 @@ def clarify(question: str, folders: Sequence[Folder]) -> Clarification | None:
             return None  # the question already names one of them
         choices = tuple(children or [_choice(target) for target in targets])
         word = _level_word(choices, "Treffer")
+        occurrences = f"»{deepest}« kommt {len(targets)}-mal im Korpus vor."
+        # When the choices are the matching folders themselves, one count describes
+        # both the sentence and the list. When they are what lies *below* those
+        # folders, the two differ — `XTC27` matches twice and offers five models — and
+        # a single number would be read as counting the rows underneath it.
+        request = (
+            f"Darunter liegen {len(choices)} Einträge auf der Ebene {word} — "
+            "bitte einen davon angeben:"
+            if children
+            else f"Bitte das gemeinte {word} angeben:"
+        )
         return Clarification(
             kind="ambiguous",
             named=deepest,
-            question=(
-                f"»{deepest}« kommt {len(targets)}-mal im Korpus vor. "
-                f"Bitte das gemeinte {word} angeben:"
-            ),
+            question=f"{occurrences} {request}",
             choices=choices,
         )
 
