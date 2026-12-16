@@ -101,6 +101,38 @@ def test_a_longer_code_is_not_matched_by_a_shorter_one():
     assert tokens("QH4L-P6VX") == ("qh4l", "p6vx")
 
 
+def test_a_name_under_a_longer_sibling_does_not_narrow_to_the_shorter_one():
+    """`Zusatz` lives under `M9B`, not under any `M9`. Testing the subtree with a bare
+    path prefix put it inside `c/A/M9`, so the question narrowed to that one branch and
+    was answered there — while `M9` names three folders. The corpus is built out of
+    exactly these pairs: P6V beside P6VX, K4R beside K4RS, H3M beside H3MZ."""
+    extending = (
+        Folder("A", "c/A", 1, ("A",), ("M9", "M9B")),
+        Folder("M9", "c/A/M9", 2, ("A", "M9"), ("Q1",), "Maschinentyp"),
+        Folder("Q1", "c/A/M9/Q1", 3, ("A", "M9", "Q1"), (), "Modell"),
+        Folder("M9B", "c/A/M9B", 2, ("A", "M9B"), ("Zusatz",), "Maschinentyp"),
+        Folder("Zusatz", "c/A/M9B/Zusatz", 3, ("A", "M9B", "Zusatz"), (), "Modell"),
+        Folder("B", "c/B", 1, ("B",), ("M9",)),
+        Folder("M9", "c/B/M9", 2, ("B", "M9"), ("Q2",), "Maschinentyp"),
+        Folder("Q2", "c/B/M9/Q2", 3, ("B", "M9", "Q2"), (), "Modell"),
+        Folder("C", "c/C", 1, ("C",), ("XX",)),
+        Folder("XX", "c/C/XX", 2, ("C", "XX"), ("M9",), "Maschinentyp"),
+        Folder("M9", "c/C/XX/M9", 3, ("C", "XX", "M9"), (), "Modell"),
+    )
+
+    clarification = clarify("was weisst du zu M9 Zusatz?", extending)
+
+    assert clarification is not None
+    assert clarification.kind == "ambiguous"
+    assert clarification.named == "M9"
+
+
+def test_a_name_genuinely_below_another_still_narrows_to_it():
+    """The separator must not cost the narrowing it guards: `B2BC` really does sit
+    under one `XTC27`, and that is what makes the pair resolve."""
+    assert clarify("was wiegt ein XTC27 B2BC mit Fahrwerk?", CORPUS) is None
+
+
 def test_a_question_naming_nothing_in_the_corpus_is_left_alone():
     assert clarify("Welche Risiken wurden gemeldet?", CORPUS) is None
 

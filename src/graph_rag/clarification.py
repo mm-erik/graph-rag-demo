@@ -228,7 +228,12 @@ def _compatible(candidate: Folder, other: str, folders: Sequence[Folder]) -> boo
         return True
     if other in candidate.ancestry:
         return True
-    prefix = candidate.path
+    # The separator is what makes this a subtree test rather than a prefix test. Without
+    # it `c/A/XTC27B/M9` sits inside `c/A/XTC27`, so a name under a *sibling* whose name
+    # merely extends this one counts as narrowing to it — and this corpus is built out
+    # of exactly those pairs: P6V beside P6VX, K4R beside K4RS, H3M beside H3MZ. It is
+    # the mistake `tokens` avoids between words, made again between path segments.
+    prefix = candidate.path + "/"
     return any(
         folder.name == other and folder.path.startswith(prefix) for folder in folders
     )
