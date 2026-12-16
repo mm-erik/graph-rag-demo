@@ -4,6 +4,7 @@ the cases that must not. A clarifier that fires on a question the corpus can ans
 worse than none, because every question reaches it before anything is retrieved."""
 
 from graph_rag.clarification import Folder, clarify, is_enumerating, tokens
+from graph_rag.levels import LevelSample, merge_samples
 
 #: The machine half's shape: a model code reused under two machine types at two
 #: manufacturers, and a machine type code reused by two manufacturers.
@@ -373,3 +374,80 @@ def test_a_name_whose_matches_are_leaves_keeps_the_one_count():
     assert len(clarification.choices) == 2
     assert "2-mal" in clarification.question
     assert "Einträge" not in clarification.question
+
+
+def _sibling_groups(folders: tuple[Folder, ...]) -> dict[str, list[Folder]]:
+    """The fixture as the graph holds it: folders grouped under the parent they share."""
+    groups: dict[str, list[Folder]] = {}
+    for folder in folders:
+        parent, _, _ = folder.path.rpartition("/")
+        groups.setdefault(parent, []).append(folder)
+    return groups
+
+
+def test_the_fixture_is_a_shape_an_ingest_can_actually_produce():
+    """These tests are only worth their green if the corpus they run against is one the
+    pipeline can write. A level is inferred and stamped per *sibling group* — the
+    children of one parent, merged with every group at that depth carrying the same
+    names — so a fixture labelled by any other rule would be testing a corpus that
+    cannot exist, and the enumeration tests would pass on a question the real corpus
+    gets wrong.
+
+    Checked through `merge_samples` itself rather than against a restatement of it: a
+    hand-written invariant would keep agreeing with the fixture after the writer's unit
+    changed underneath it, which is the way this went wrong the first time.
+    """
+    groups = _sibling_groups(CORPUS)
+    merged = merge_samples(
+        [
+            LevelSample(
+                depth=siblings[0].depth,
+                folder_count=len(siblings),
+                distinct_count=len({folder.name for folder in siblings}),
+                names=sorted({folder.name for folder in siblings}),
+                parents=(parent,),
+            )
+            for parent, siblings in groups.items()
+        ]
+    )
+
+    for sample in merged:
+        named = {
+            folder.level
+            for parent in sample.parents
+            for folder in groups[parent]
+        }
+        assert len(named) == 1, (sample.parents, named)
+
+    # And the fixture must keep holding a depth that means two things. That is what the
+    # old per-depth labelling could not express — `Jahr` and `Maschinentyp` share depth
+    # 2 here, as clients and manufacturers share depth 1 in the shipped corpus — and
+    # flattening it to one name per depth would quietly stop exercising the case.
+    by_depth = {folder.depth: set() for folder in CORPUS}
+    for folder in CORPUS:
+        by_depth[folder.depth].add(folder.level)
+    assert any(len(named) > 1 for named in by_depth.values())
+
+
+def test_asking_for_a_level_that_is_not_the_one_below_is_still_bounced():
+    """The mirror of the enumeration case, and the one that fails silently. `Pleickner`
+    holds machine types, not years, so "welche Jahre" is not asking for the list on
+    offer — and suppressing the clarification would answer about whichever of two
+    unrelated machines happened to rank. Only a corpus whose depths mean more than one
+    thing can tell the two directions apart: with a single name per depth, one of them
+    is always read as the other.
+    """
+    for question, named in (
+        ("Welche Jahre gibt es zu Pleickner?", "Pleickner"),
+        ("Welche Projekte gibt es zu ZM3K?", "ZM3K"),
+        ("Welche Modelle gibt es bei Nordlicht?", "Nordlicht"),
+    ):
+        clarification = clarify(question, CORPUS)
+
+        assert clarification is not None, question
+        assert clarification.named == named
+
+    # The same questions, each asking for the level that *is* below it, are answered.
+    assert clarify("Welche Maschinentypen gibt es zu Pleickner?", CORPUS) is None
+    assert clarify("Welche Modelle gibt es zu ZM3K?", CORPUS) is None
+    assert clarify("Welche Jahre gibt es bei Nordlicht?", CORPUS) is None
