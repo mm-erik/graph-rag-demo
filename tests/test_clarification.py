@@ -157,6 +157,56 @@ def test_a_project_at_two_clients_is_still_ambiguous():
     }
 
 
+def test_a_name_is_not_an_axis_just_because_its_level_is_thin():
+    """Two manufacturers holding one machine type each, both called `XTC27`. The name
+    is a sibling of itself, so comparing the levels whole made them overlap completely
+    and read as an axis — and a coordinate is never asked back about, so the question
+    was answered from whichever manufacturer happened to rank."""
+    thin = (
+        Folder("Hagedorn", "c/Hagedorn", 1, ("Hagedorn",), ("XTC27",)),
+        Folder("XTC27", "c/Hagedorn/XTC27", 2, ("Hagedorn", "XTC27"), ("B2BC",), "Maschinentyp"),
+        Folder("B2BC", "c/Hagedorn/XTC27/B2BC", 3, ("Hagedorn", "XTC27", "B2BC"), (), "Modell"),
+        Folder("Ostmark", "c/Ostmark", 1, ("Ostmark",), ("XTC27",)),
+        Folder("XTC27", "c/Ostmark/XTC27", 2, ("Ostmark", "XTC27"), ("H3M",), "Maschinentyp"),
+        Folder("H3M", "c/Ostmark/XTC27/H3M", 3, ("Ostmark", "XTC27", "H3M"), (), "Modell"),
+    )
+
+    clarification = clarify("was weisst du zu XTC27?", thin)
+
+    assert clarification is not None
+    assert clarification.named == "XTC27"
+
+
+def test_two_branches_divided_the_same_two_ways_are_not_read_as_an_axis():
+    """One neighbour each is not a division: "both manufacturers happen to hold the
+    same two machine types" has the shape of a two-member axis and nothing structural
+    tells them apart. Suppressing is the direction that fails silently, so the tie is
+    broken towards asking."""
+    parallel = (
+        Folder("Hagedorn", "c/Hagedorn", 1, ("Hagedorn",), ("XTC27", "VR88D")),
+        Folder("XTC27", "c/Hagedorn/XTC27", 2, ("Hagedorn", "XTC27"), ("B2BC",), "Maschinentyp"),
+        Folder("B2BC", "c/Hagedorn/XTC27/B2BC", 3, ("Hagedorn", "XTC27", "B2BC"), (), "Modell"),
+        Folder("VR88D", "c/Hagedorn/VR88D", 2, ("Hagedorn", "VR88D"), ("K4R",), "Maschinentyp"),
+        Folder("K4R", "c/Hagedorn/VR88D/K4R", 3, ("Hagedorn", "VR88D", "K4R"), (), "Modell"),
+        Folder("Ostmark", "c/Ostmark", 1, ("Ostmark",), ("XTC27", "VR88D")),
+        Folder("XTC27", "c/Ostmark/XTC27", 2, ("Ostmark", "XTC27"), ("H3M",), "Maschinentyp"),
+        Folder("H3M", "c/Ostmark/XTC27/H3M", 3, ("Ostmark", "XTC27", "H3M"), (), "Modell"),
+        Folder("VR88D", "c/Ostmark/VR88D", 2, ("Ostmark", "VR88D"), ("T2L",), "Maschinentyp"),
+        Folder("T2L", "c/Ostmark/VR88D/T2L", 3, ("Ostmark", "VR88D", "T2L"), (), "Modell"),
+    )
+
+    clarification = clarify("was weisst du zu XTC27?", parallel)
+
+    assert clarification is not None
+    assert clarification.named == "XTC27"
+
+
+def test_a_year_stays_an_axis_when_the_level_is_wide_enough():
+    """The guard above must not cost the case it was built around: three years at each
+    client leave two names beside every one of them, and those coincide."""
+    assert clarify("Welche Risiken wurden 2023 gemeldet?", CORPUS) is None
+
+
 def test_a_name_repeated_only_inside_one_client_is_untouched():
     """`Projekt Kompass` recurs across one client's years. It shares a vocabulary with
     its other occurrences, but it never leaves its branch, so it is not an axis the

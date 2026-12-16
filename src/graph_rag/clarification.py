@@ -166,6 +166,14 @@ def _named_in(question: str, folders: Sequence[Folder]) -> dict[str, list[Folder
 #: model name overlap barely at all.
 _SHARED_VOCABULARY = 0.5
 
+#: How many names must sit *beside* a name before the level it occupies can be read as
+#: an axis at all. An axis is something a branch is divided along, which takes more than
+#: one division: with a single neighbour each, "both manufacturers happen to hold the
+#: same two machine types" has exactly the shape of a two-member axis and nothing
+#: structural tells them apart. Asking back costs a question; suppressing costs a
+#: confident answer about the wrong branch, so the tie is broken towards asking.
+_MINIMUM_AXIS = 2
+
 
 def _coordinate_names(folders: Sequence[Folder]) -> frozenset[str]:
     """Names that locate something rather than identify it — a year, a quarter, a region.
@@ -177,20 +185,31 @@ def _coordinate_names(folders: Sequence[Folder]) -> frozenset[str]:
     Asking the user to pick one would refuse a question the corpus can answer whole.
 
     The two are told apart structurally, without knowing what a year is. A coordinate
-    spans more than one branch, and the folders holding its occurrences carry
-    substantially the *same* set of children — that sameness is what makes it an axis
-    every branch is divided along. Two clients both holding `2022/2023/2024` overlap
-    completely; `XTC27` at two manufacturers sits beside different machine types at each,
-    and stays a name worth asking about.
+    spans more than one branch, and at each occurrence the names standing *beside* it
+    are substantially the same — that sameness is what makes it an axis every branch is
+    divided along. `2023` stands beside `2022` and `2024` at every client; `XTC27` at
+    two manufacturers stands beside different machine types at each, and stays a name
+    worth asking about.
     """
     by_path = {folder.path: folder for folder in folders}
 
-    def siblings(folder: Folder) -> frozenset[str] | None:
+    def beside(folder: Folder) -> frozenset[str] | None:
+        """The names sharing this folder's level, excluding the folder's own name.
+
+        Excluding it is what makes the comparison say anything. A name is a sibling of
+        itself, so it sits in every one of these vocabularies by construction and the
+        intersection can never be empty — which inflates the overlap, and inflates it
+        most where the vocabularies are smallest. Two manufacturers holding one machine
+        type each, both named `XTC27`, would otherwise overlap *completely* and read as
+        an axis. What decides is whether the names beside it coincide.
+        """
         parent_path, _, _ = folder.path.rpartition("/")
         parent = by_path.get(parent_path)
         # Top-level folders have no parent in the index, so there is no vocabulary to
         # compare and nothing to read as an axis.
-        return frozenset(parent.children) if parent is not None else None
+        if parent is None:
+            return None
+        return frozenset(parent.children) - {folder.name}
 
     occurrences: dict[str, list[Folder]] = {}
     for folder in folders:
@@ -200,8 +219,11 @@ def _coordinate_names(folders: Sequence[Folder]) -> frozenset[str]:
     for name, found in occurrences.items():
         if len(found) < 2 or len({folder.branch for folder in found}) < 2:
             continue
-        vocabularies = [siblings(folder) for folder in found]
-        if any(vocabulary is None for vocabulary in vocabularies):
+        vocabularies = [beside(folder) for folder in found]
+        if any(
+            vocabulary is None or len(vocabulary) < _MINIMUM_AXIS
+            for vocabulary in vocabularies
+        ):
             continue
         if all(
             len(first & second) >= _SHARED_VOCABULARY * len(first | second)
