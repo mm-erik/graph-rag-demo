@@ -180,3 +180,23 @@ def test_a_compound_noun_is_not_read_as_asking_for_a_list():
 
     assert clarification is not None
     assert clarification.named == "ZM3K"
+
+
+def test_asking_whether_one_thing_exists_is_not_asking_for_a_list():
+    """"gibt es" is ordinary German for "is there". On its own it read every existence
+    question as an enumeration, so a genuinely underspecified question about `ZM3K`
+    was answered from one of its two models instead of being put back."""
+    assert not is_enumerating("Gibt es fuer ZM3K einen Wartungsplan?")
+
+    clarification = clarify("Gibt es fuer ZM3K einen Wartungsplan?", CORPUS)
+
+    assert clarification is not None
+    assert clarification.named == "ZM3K"
+
+
+def test_a_paired_cue_still_reaches_enumerations_the_list_cannot_name():
+    """Paired with "welche" or "alle" the same words do mean the list — and reach the
+    nouns the explicit "welche <noun>" entries could never enumerate in advance."""
+    assert is_enumerating("Welche Modelle gibt es zu VR88D?")
+    assert is_enumerating("Welche Werkzeuge gibt es dazu?")
+    assert is_enumerating("Nenn mir alle Baugruppen, die es zu VR88D gibt.")

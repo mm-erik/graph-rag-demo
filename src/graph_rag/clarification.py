@@ -43,19 +43,28 @@ _GERMAN_FOLDING = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"}
 #: Deliberately a short, readable list of German cues rather than a model call: the
 #: check runs on every question before anything is retrieved, and a clarifier that
 #: costs a round trip would be turned off.
-ENUMERATING_CUES: tuple[str, ...] = (
-    "welche modelle",
-    "welche varianten",
-    "welche ausfuehrungen",
-    "welche maschinen",
-    "welche projekte",
-    "welche optionen",
-    "welche baureihen",
-    "liste",
-    "uebersicht",
-    "alle modelle",
-    "alle varianten",
-    "gibt es",
+#:
+#: Each cue is every phrase that must be present, in any order and not necessarily
+#: adjacent. That is what `gibt es` needs: on its own it is ordinary German for "is
+#: there", and "gibt es fuer ZM3K einen Wartungsplan?" asks about one thing rather than
+#: for a list. Paired with `welche` or `alle` it reaches the enumerations the explicit
+#: "welche <noun>" entries cannot list in advance ("welche Werkzeuge gibt es dazu?").
+#: The verb is paired on its own rather than as "gibt es", because German puts it last
+#: in the relative clause that phrases the same request ("alle, die es dazu gibt").
+ENUMERATING_CUES: tuple[tuple[str, ...], ...] = (
+    ("welche modelle",),
+    ("welche varianten",),
+    ("welche ausfuehrungen",),
+    ("welche maschinen",),
+    ("welche projekte",),
+    ("welche optionen",),
+    ("welche baureihen",),
+    ("liste",),
+    ("uebersicht",),
+    ("alle modelle",),
+    ("alle varianten",),
+    ("gibt", "welche"),
+    ("gibt", "alle"),
 )
 
 
@@ -234,14 +243,18 @@ def _narrow(
 def is_enumerating(question: str) -> bool:
     """Whether the question is asking for a list rather than for one of its items.
 
-    Matched the same way folder names are — on whole token runs. A substring test reads
+    A cue fires when every phrase it lists is present. Phrases are matched the same way
+    folder names are — on whole token runs. A substring test reads
     `liste` inside `Ersatzteilliste`, `Preisliste` and `Stueckliste`, and suppressing
     the clarification is the one direction that fails silently: the question goes on to
     be answered from whichever branch happened to rank. Missing a cue only costs an
     unnecessary ask-back, so this errs towards asking.
     """
     asked = tokens(question)
-    return any(_contains_run(asked, tokens(cue)) for cue in ENUMERATING_CUES)
+    return any(
+        all(_contains_run(asked, tokens(phrase)) for phrase in cue)
+        for cue in ENUMERATING_CUES
+    )
 
 
 def _choice(folder: Folder) -> Choice:
