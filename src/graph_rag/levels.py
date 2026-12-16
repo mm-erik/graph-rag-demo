@@ -317,6 +317,18 @@ def parse_group_inference(reply: str, groups: int) -> dict[int, tuple[str, float
     return named
 
 
+def _not_named(depth: int, number: int, groups: int) -> str:
+    """Why a group has no name, said so an operator can tell the two cases apart.
+
+    One group at a depth means the whole reply for it was unusable; several mean the
+    reply was read but this one was missing from it, and naming the group is then the
+    only way to say which part of the depth is unlabelled.
+    """
+    if groups == 1:
+        return f"the model's reply for depth {depth} could not be read"
+    return f"group {number} of depth {depth} was not named"
+
+
 def _unnamed(group: LevelSample, note: str | None) -> Level:
     return Level(
         depth=group.depth,
@@ -347,7 +359,14 @@ def _name_one_depth(
                 _SYSTEM_PROMPT, _user_prompt(shown[0]), json_object=True
             )
             name, confidence = parse_inference(reply)
-            named = {1: (name, confidence)}
+            # A reply that could not be read is a level that was not named, which is
+            # the same outcome the branch below reaches by leaving a group out of
+            # `named` — so it has to leave by the same door. Building a `Level` named
+            # `UNKNOWN_LEVEL` here instead gave it no note, and the report only prints
+            # the red line for levels that carry one: the most ordinary corpus shape,
+            # one meaning per depth, was the one whose failure went unreported while
+            # `unbekannt` still reached the graph and was quoted back at the user.
+            named = {} if name == UNKNOWN_LEVEL else {1: (name, confidence)}
         else:
             reply = model.complete(
                 _GROUP_SYSTEM_PROMPT,
@@ -369,7 +388,7 @@ def _name_one_depth(
             parents=group.parents,
         )
         if number in named
-        else _unnamed(group, f"group {number} of depth {depth} was not named")
+        else _unnamed(group, _not_named(depth, number, len(shown)))
         for number, group in enumerate(shown, start=1)
     ]
     if not dropped:

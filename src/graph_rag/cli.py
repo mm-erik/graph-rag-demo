@@ -686,11 +686,12 @@ def _print_hierarchy(
     )
 
 
+def _hint_name(index: int) -> str:
+    return _HINT_NAMES[index] if index < len(_HINT_NAMES) else f"Ebene{index + 1}"
+
+
 def _levels_hint(count: int) -> str:
-    return ",".join(
-        _HINT_NAMES[index] if index < len(_HINT_NAMES) else f"Ebene{index + 1}"
-        for index in range(count)
-    )
+    return ",".join(_hint_name(index) for index in range(count))
 
 
 def _needs_model(
@@ -805,8 +806,20 @@ def _levels_override_hint(levels: list[Level]) -> str:
         here = [level for level in levels if level.depth == depth]
         counts: dict[str, int] = {}
         for level in here:
+            # A depth that could not be named has nothing to reproduce. Offering
+            # `unbekannt` back would be offering the failure as the fix: pasted
+            # unedited it becomes an override, which is authoritative and confident,
+            # and the clarifier goes on to say "auf der Ebene unbekannt" — and this
+            # hint is printed exactly when a call went wrong, so it is the likeliest
+            # line of the report to be pasted.
+            if level.name == UNKNOWN_LEVEL:
+                continue
             counts[level.name] = counts.get(level.name, 0) + len(level.parents)
-        chosen.append(max(counts, key=lambda name: (counts[name], name)))
+        chosen.append(
+            max(counts, key=lambda name: (counts[name], name))
+            if counts
+            else f"Ebene{depth}"
+        )
     return ",".join(chosen)
 
 

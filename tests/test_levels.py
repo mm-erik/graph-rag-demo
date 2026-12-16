@@ -253,6 +253,46 @@ def test_a_failed_call_leaves_that_depth_unnamed_without_losing_the_others():
     assert levels[1].note == "429 rate limited"
 
 
+def test_a_reply_that_could_not_be_read_says_so_even_for_a_single_group():
+    """A depth holding one group takes the single-level prompt, and an unusable reply
+    there used to produce `unbekannt` with no note at all — while a depth holding two
+    got one per group. The report prints the red line only for levels that carry a
+    note, so the most ordinary corpus shape, one meaning per depth, was the one whose
+    failure never reached the operator; `unbekannt` still went into the graph and is
+    still what an answer cites."""
+    model = _Replies('{"foo": "bar"}')
+
+    levels = infer_levels([_group(2, ["2022", "2023"], "corpus/Nordlicht")], model)
+
+    assert [(level.name, level.confidence) for level in levels] == [("unbekannt", 0.0)]
+    assert levels[0].note
+
+
+def test_the_override_hint_never_offers_the_failure_as_the_fix():
+    """The hint is printed exactly when a call went badly, so it is the likeliest line
+    of the report to be pasted. A depth that could not be named has nothing to
+    reproduce, and `unbekannt` pasted back becomes an override — authoritative, at full
+    confidence, and quoted at the user as "auf der Ebene unbekannt"."""
+    from graph_rag.cli import _levels_override_hint
+
+    model = _Replies(
+        '{"name": "Kunde", "confidence": 0.9}',
+        '{"foo": "bar"}',
+        '{"name": "Projekt", "confidence": 0.8}',
+    )
+    levels = infer_levels(
+        [
+            _group(1, ["Nordlicht"]),
+            _group(2, ["2022"], "corpus/Nordlicht"),
+            _group(3, ["Projekt Atlas"], "corpus/Nordlicht/2022"),
+        ],
+        model,
+    )
+
+    assert "unbekannt" in {level.name for level in levels}
+    assert _levels_override_hint(levels) == "Kunde,Ebene2,Projekt"
+
+
 def test_an_override_names_every_group_at_its_depth():
     """The operator names a depth; there is no vocabulary for groups they have never
     been shown, and half a depth left inferred would be the quiet mislabel again."""
