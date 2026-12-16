@@ -19,11 +19,13 @@ situations are worth interrupting for:
 Nothing here knows what a machine or a client *is*: it reads folder names, depths and
 containment, so a corpus nested differently gets the same behaviour without a change.
 
-Two things keep it from crying wolf. Names in a question **narrow each other** — asked
+Three things keep it from crying wolf. Names in a question **narrow each other** — asked
 about `XTC27 B2BC`, only one `XTC27` has a `B2BC` under it and only one `B2BC` has an
-`XTC27` above it, so neither is ambiguous any more. And a question that is plainly
-*asking to enumerate* ("welche Modelle gibt es…") is answered rather than bounced: the
-list it wants is the answer, and demanding one of its items first would be absurd.
+`XTC27` above it, so neither is ambiguous any more. A question that is plainly *asking
+to enumerate* ("welche Modelle gibt es…") is answered rather than bounced: the list it
+wants is the answer, and demanding one of its items first would be absurd. And names
+that **locate** rather than identify — `2023`, which every client carries — are never
+what gets asked back, however many folders they match.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from itertools import combinations
 
 _NON_WORD = re.compile(r"[^0-9a-z]+")
 _GERMAN_FOLDING = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"}
@@ -140,6 +143,57 @@ def _named_in(question: str, folders: Sequence[Folder]) -> dict[str, list[Folder
     return found
 
 
+#: How much of two folders' child-name vocabularies must coincide before the level is
+#: read as a shared axis rather than as a set of distinct things. Two clients that both
+#: hold `2022/2023/2024` overlap completely; two machine types that happen to share one
+#: model name overlap barely at all.
+_SHARED_VOCABULARY = 0.5
+
+
+def _coordinate_names(folders: Sequence[Folder]) -> frozenset[str]:
+    """Names that locate something rather than identify it — a year, a quarter, a region.
+
+    A repeated name is normally a reason to ask back: two `B2BC` folders are two models
+    at two manufacturers, and answering about either silently is the failure this module
+    exists to prevent. But some levels repeat *by construction*: every client carries the
+    same years, so `2023` matching four folders says nothing about which client is meant.
+    Asking the user to pick one would refuse a question the corpus can answer whole.
+
+    The two are told apart structurally, without knowing what a year is. A coordinate
+    spans more than one branch, and the folders holding its occurrences carry
+    substantially the *same* set of children — that sameness is what makes it an axis
+    every branch is divided along. Two clients both holding `2022/2023/2024` overlap
+    completely; `XTC27` at two manufacturers sits beside different machine types at each,
+    and stays a name worth asking about.
+    """
+    by_path = {folder.path: folder for folder in folders}
+
+    def siblings(folder: Folder) -> frozenset[str] | None:
+        parent_path, _, _ = folder.path.rpartition("/")
+        parent = by_path.get(parent_path)
+        # Top-level folders have no parent in the index, so there is no vocabulary to
+        # compare and nothing to read as an axis.
+        return frozenset(parent.children) if parent is not None else None
+
+    occurrences: dict[str, list[Folder]] = {}
+    for folder in folders:
+        occurrences.setdefault(folder.name, []).append(folder)
+
+    coordinates = set()
+    for name, found in occurrences.items():
+        if len(found) < 2 or len({folder.branch for folder in found}) < 2:
+            continue
+        vocabularies = [siblings(folder) for folder in found]
+        if any(vocabulary is None for vocabulary in vocabularies):
+            continue
+        if all(
+            len(first & second) >= _SHARED_VOCABULARY * len(first | second)
+            for first, second in combinations(vocabularies, 2)
+        ):
+            coordinates.add(name)
+    return frozenset(coordinates)
+
+
 def _compatible(candidate: Folder, other: str, folders: Sequence[Folder]) -> bool:
     """Whether `candidate` can still be meant when the question also names `other`.
 
@@ -210,7 +264,15 @@ def clarify(question: str, folders: Sequence[Folder]) -> Clarification | None:
     if not named:
         return None
 
-    deepest = max(named, key=lambda name: max(f.depth for f in named[name]))
+    # Coordinates stay in `named` — they still narrow the candidates, and they still
+    # count as naming a child further down — but the question is never *about* them,
+    # so they cannot be what gets asked back.
+    coordinates = _coordinate_names(folders)
+    identifying = [name for name in named if name not in coordinates]
+    if not identifying:
+        return None
+
+    deepest = max(identifying, key=lambda name: max(f.depth for f in named[name]))
     others = [name for name in named if name != deepest]
     targets = _narrow(named[deepest], others, folders)
 

@@ -27,6 +27,32 @@ CORPUS = (
     Folder("P6VX", "c/Ostmark/QH4L/P6VX", 3, ("Ostmark", "QH4L", "P6VX"), (), "Modell"),
 )
 
+#: The client half's shape, which the machine half does not have: a year level every
+#: client carries identically, and a project name reused by two of them. Without this,
+#: nothing here exercises a corpus divided along a shared axis.
+CORPUS += (
+    Folder("Weser", "c/Weser", 1, ("Weser",), ("2022", "2023", "2024")),
+    Folder("2022", "c/Weser/2022", 2, ("Weser", "2022"), ("Projekt Atlas", "Projekt Kompass"), "Jahr"),
+    Folder("Projekt Atlas", "c/Weser/2022/Projekt Atlas", 3, ("Weser", "2022", "Projekt Atlas"), (), "Projekt"),
+    Folder("Projekt Kompass", "c/Weser/2022/Projekt Kompass", 3, ("Weser", "2022", "Projekt Kompass"), (), "Projekt"),
+    Folder("2023", "c/Weser/2023", 2, ("Weser", "2023"), ("Projekt Atlas", "Projekt Kompass"), "Jahr"),
+    Folder("Projekt Atlas", "c/Weser/2023/Projekt Atlas", 3, ("Weser", "2023", "Projekt Atlas"), (), "Projekt"),
+    Folder("Projekt Kompass", "c/Weser/2023/Projekt Kompass", 3, ("Weser", "2023", "Projekt Kompass"), (), "Projekt"),
+    Folder("2024", "c/Weser/2024", 2, ("Weser", "2024"), ("Projekt Atlas", "Projekt Kompass"), "Jahr"),
+    Folder("Projekt Atlas", "c/Weser/2024/Projekt Atlas", 3, ("Weser", "2024", "Projekt Atlas"), (), "Projekt"),
+    Folder("Projekt Kompass", "c/Weser/2024/Projekt Kompass", 3, ("Weser", "2024", "Projekt Kompass"), (), "Projekt"),
+    Folder("Nordlicht", "c/Nordlicht", 1, ("Nordlicht",), ("2022", "2023", "2024")),
+    Folder("2022", "c/Nordlicht/2022", 2, ("Nordlicht", "2022"), ("Projekt Atlas", "Projekt Windfeld"), "Jahr"),
+    Folder("Projekt Atlas", "c/Nordlicht/2022/Projekt Atlas", 3, ("Nordlicht", "2022", "Projekt Atlas"), (), "Projekt"),
+    Folder("Projekt Windfeld", "c/Nordlicht/2022/Projekt Windfeld", 3, ("Nordlicht", "2022", "Projekt Windfeld"), (), "Projekt"),
+    Folder("2023", "c/Nordlicht/2023", 2, ("Nordlicht", "2023"), ("Projekt Atlas", "Projekt Windfeld"), "Jahr"),
+    Folder("Projekt Atlas", "c/Nordlicht/2023/Projekt Atlas", 3, ("Nordlicht", "2023", "Projekt Atlas"), (), "Projekt"),
+    Folder("Projekt Windfeld", "c/Nordlicht/2023/Projekt Windfeld", 3, ("Nordlicht", "2023", "Projekt Windfeld"), (), "Projekt"),
+    Folder("2024", "c/Nordlicht/2024", 2, ("Nordlicht", "2024"), ("Projekt Atlas", "Projekt Windfeld"), "Jahr"),
+    Folder("Projekt Atlas", "c/Nordlicht/2024/Projekt Atlas", 3, ("Nordlicht", "2024", "Projekt Atlas"), (), "Projekt"),
+    Folder("Projekt Windfeld", "c/Nordlicht/2024/Projekt Windfeld", 3, ("Nordlicht", "2024", "Projekt Windfeld"), (), "Projekt"),
+)
+
 
 def test_a_model_code_belonging_to_two_machines_is_asked_about():
     """`B2BC` is a Hagedorn mixer-dryer and a Pleickner assembly cell. Answering picks
@@ -100,3 +126,42 @@ def test_names_that_never_co_occur_still_offer_what_the_corpus_has():
     clarification = clarify("was weisst du zu ZM3K L7Q?", CORPUS)
 
     assert clarification is None or clarification.choices
+
+
+def test_a_year_every_client_carries_is_not_something_to_choose_between():
+    """`2023` matches one folder per client, but picking one is not what the question
+    is missing: the corpus can answer "was 2023 gemeldet wurde" across all of them.
+    Treating a shared axis as ambiguity refuses the most natural question this corpus
+    takes."""
+    assert clarify("Welche Risiken wurden 2023 gemeldet?", CORPUS) is None
+    assert clarify("Was wurde 2024 abgerechnet?", CORPUS) is None
+
+
+def test_a_year_still_narrows_the_folder_the_question_is_about():
+    """The year is not asked back, but it is not discarded either — naming it is what
+    says which of a client's years is meant, so the question resolves."""
+    assert clarify("Welche Risiken wurden 2023 bei Nordlicht gemeldet?", CORPUS) is None
+
+
+def test_a_project_at_two_clients_is_still_ambiguous():
+    """`Projekt Atlas` repeats across the same axis as the years, so the rule has to
+    tell them apart: Atlas belongs to two different clients and is a real choice."""
+    clarification = clarify("worum geht es in Projekt Atlas?", CORPUS)
+
+    assert clarification is not None
+    assert clarification.kind == "ambiguous"
+    assert clarification.named == "Projekt Atlas"
+    assert {choice.path.split("/")[1] for choice in clarification.choices} == {
+        "Weser",
+        "Nordlicht",
+    }
+
+
+def test_a_name_repeated_only_inside_one_client_is_untouched():
+    """`Projekt Kompass` recurs across one client's years. It shares a vocabulary with
+    its other occurrences, but it never leaves its branch, so it is not an axis the
+    corpus is divided along and the existing behaviour stands."""
+    clarification = clarify("worum geht es in Projekt Kompass?", CORPUS)
+
+    assert clarification is not None
+    assert clarification.named == "Projekt Kompass"
