@@ -335,9 +335,9 @@ def test_a_compound_noun_is_not_read_as_asking_for_a_list():
     an enumeration suppresses the clarification `ZM3K` needs, and the question is then
     answered from whichever of its two models happened to rank — silently, which is
     the failure the whole module exists to prevent."""
-    assert not is_enumerating("Zeig mir die Ersatzteilliste fuer ZM3K.")
-    assert not is_enumerating("Was kostet das laut Preisliste?")
-    assert is_enumerating("Liste der Modelle zu VR88D")
+    assert not is_enumerating("Zeig mir die Ersatzteilliste fuer ZM3K.", "Modell")
+    assert not is_enumerating("Was kostet das laut Preisliste?", "Modell")
+    assert is_enumerating("Liste der Modelle zu VR88D", "Modell")
 
     clarification = clarify("Zeig mir die Ersatzteilliste fuer ZM3K.", CORPUS)
 
@@ -345,11 +345,29 @@ def test_a_compound_noun_is_not_read_as_asking_for_a_list():
     assert clarification.named == "ZM3K"
 
 
+def test_naming_a_list_does_not_say_which_list_is_wanted():
+    """"Liste" and "Uebersicht" ask for *a* list, never for this one. `ZM3K` is two
+    models whose tools and spare parts differ, so "Liste der Werkzeuge zu ZM3K" is the
+    same question as "Welche Werkzeuge gibt es zu ZM3K?" — and was answered from
+    whichever of the two ranked, while the question without the word was put back."""
+    for question in (
+        "Zeig mir die Liste der Werkzeuge zu ZM3K.",
+        "Uebersicht der Ersatzteile fuer ZM3K",
+        "Übersicht der Ersatzteile für ZM3K",
+    ):
+        assert not is_enumerating(question, "Modell"), question
+
+        clarification = clarify(question, CORPUS)
+
+        assert clarification is not None, question
+        assert clarification.named == "ZM3K"
+
+
 def test_asking_whether_one_thing_exists_is_not_asking_for_a_list():
     """"gibt es" is ordinary German for "is there". On its own it read every existence
     question as an enumeration, so a genuinely underspecified question about `ZM3K`
     was answered from one of its two models instead of being put back."""
-    assert not is_enumerating("Gibt es fuer ZM3K einen Wartungsplan?")
+    assert not is_enumerating("Gibt es fuer ZM3K einen Wartungsplan?", "Modell")
 
     clarification = clarify("Gibt es fuer ZM3K einen Wartungsplan?", CORPUS)
 

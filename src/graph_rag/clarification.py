@@ -39,12 +39,6 @@ from itertools import combinations
 _NON_WORD = re.compile(r"[^0-9a-z]+")
 _GERMAN_FOLDING = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"}
 
-#: A question containing one of these is asking for a list, whatever the corpus holds
-#: below the folder it names. Deliberately a short, readable list rather than a model
-#: call: the check runs on every question before anything is retrieved, and a clarifier
-#: that costs a round trip would be turned off.
-ENUMERATING_CUES: tuple[str, ...] = ("liste", "uebersicht")
-
 #: Endings that turn a level's name into the plural that asks for its members. German
 #: forms the plural several ways and this does not know which a given noun takes, so it
 #: generates all of them and matches on whole tokens: `Modell` reaches `Modelle` and
@@ -289,7 +283,7 @@ def _plurals(level: str) -> frozenset[tuple[str, ...]]:
     )
 
 
-def is_enumerating(question: str, level: str | None = None) -> bool:
+def is_enumerating(question: str, level: str) -> bool:
     """Whether the question asks for the list the clarification would offer.
 
     `level` is the name of the level those choices sit on — "Modell", "Projekt". Naming
@@ -305,17 +299,20 @@ def is_enumerating(question: str, level: str | None = None) -> bool:
     whose inference failed has no name to offer, and the question is then put back where
     it would once have been answered — the direction this is willing to be wrong in.
 
-    Phrases are matched the same way folder names are — on whole token runs. A substring
-    test reads `liste` inside `Ersatzteilliste`, `Preisliste` and `Stueckliste`, and
-    suppressing the clarification is the one direction that fails silently: the question
-    goes on to be answered from whichever branch happened to rank. Missing a cue only
-    costs an unnecessary ask-back, so this errs towards asking.
+    Nothing is read off the question alone. Words that name a list — `Liste`,
+    `Uebersicht` — say that *a* list is wanted, never which one, so "Liste der Werkzeuge
+    zu ZM3K" is the same question as "Welche Werkzeuge gibt es zu ZM3K?" and needs the
+    same clarification. Only the level decides, and it decides both ways: once the
+    plural of the level is present, "Liste der Modelle" is already an enumeration
+    without a word for the list at all.
+
+    Plurals are matched the same way folder names are — on whole token runs. A substring
+    test reads `Modell` inside `Modellreihe`, and suppressing the clarification is the
+    one direction that fails silently: the question goes on to be answered from
+    whichever branch happened to rank. Missing an enumeration only costs an unnecessary
+    ask-back, so this errs towards asking.
     """
     asked = tokens(question)
-    if any(_contains_run(asked, tokens(cue)) for cue in ENUMERATING_CUES):
-        return True
-    if level is None:
-        return False
     return any(_contains_run(asked, plural) for plural in _plurals(level))
 
 
