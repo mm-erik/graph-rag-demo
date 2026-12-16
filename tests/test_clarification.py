@@ -165,3 +165,18 @@ def test_a_name_repeated_only_inside_one_client_is_untouched():
 
     assert clarification is not None
     assert clarification.named == "Projekt Kompass"
+
+
+def test_a_compound_noun_is_not_read_as_asking_for_a_list():
+    """`Ersatzteilliste` contains "liste", but it is not asking for one. Reading it as
+    an enumeration suppresses the clarification `ZM3K` needs, and the question is then
+    answered from whichever of its two models happened to rank — silently, which is
+    the failure the whole module exists to prevent."""
+    assert not is_enumerating("Zeig mir die Ersatzteilliste fuer ZM3K.")
+    assert not is_enumerating("Was kostet das laut Preisliste?")
+    assert is_enumerating("Liste der Modelle zu VR88D")
+
+    clarification = clarify("Zeig mir die Ersatzteilliste fuer ZM3K.", CORPUS)
+
+    assert clarification is not None
+    assert clarification.named == "ZM3K"

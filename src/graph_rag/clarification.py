@@ -123,6 +123,20 @@ class Clarification:
         return tuple(choice.path for choice in self.choices)
 
 
+def _contains_run(asked: Sequence[str], needle: Sequence[str]) -> bool:
+    """Whether `needle`'s tokens appear in `asked` as a consecutive whole-token run.
+
+    The whole-token part is the point: a substring test finds `P6V` inside `P6VX` and
+    `liste` inside `Ersatzteilliste`, and both mistakes are made of the same error.
+    """
+    if not needle:
+        return False
+    return any(
+        tuple(asked[index : index + len(needle)]) == tuple(needle)
+        for index in range(len(asked) - len(needle) + 1)
+    )
+
+
 def _named_in(question: str, folders: Sequence[Folder]) -> dict[str, list[Folder]]:
     """Folder names the question contains, each with every folder carrying that name.
 
@@ -132,13 +146,7 @@ def _named_in(question: str, folders: Sequence[Folder]) -> dict[str, list[Folder
     asked = tokens(question)
     found: dict[str, list[Folder]] = {}
     for folder in folders:
-        needle = tokens(folder.name)
-        if not needle:
-            continue
-        if any(
-            asked[index : index + len(needle)] == needle
-            for index in range(len(asked) - len(needle) + 1)
-        ):
+        if _contains_run(asked, tokens(folder.name)):
             found.setdefault(folder.name, []).append(folder)
     return found
 
@@ -224,8 +232,16 @@ def _narrow(
 
 
 def is_enumerating(question: str) -> bool:
-    folded = " ".join(tokens(question))
-    return any(" ".join(tokens(cue)) in folded for cue in ENUMERATING_CUES)
+    """Whether the question is asking for a list rather than for one of its items.
+
+    Matched the same way folder names are — on whole token runs. A substring test reads
+    `liste` inside `Ersatzteilliste`, `Preisliste` and `Stueckliste`, and suppressing
+    the clarification is the one direction that fails silently: the question goes on to
+    be answered from whichever branch happened to rank. Missing a cue only costs an
+    unnecessary ask-back, so this errs towards asking.
+    """
+    asked = tokens(question)
+    return any(_contains_run(asked, tokens(cue)) for cue in ENUMERATING_CUES)
 
 
 def _choice(folder: Folder) -> Choice:
