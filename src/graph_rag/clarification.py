@@ -159,13 +159,23 @@ def _named_in(question: str, folders: Sequence[Folder]) -> dict[str, list[Folder
 #: model name overlap barely at all.
 _SHARED_VOCABULARY = 0.5
 
-#: How many names must sit *beside* a name before the level it occupies can be read as
-#: an axis at all. An axis is something a branch is divided along, which takes more than
-#: one division: with a single neighbour each, "both manufacturers happen to hold the
-#: same two machine types" has exactly the shape of a two-member axis and nothing
-#: structural tells them apart. Asking back costs a question; suppressing costs a
-#: confident answer about the wrong branch, so the tie is broken towards asking.
+#: How many names must sit *beside* a name before the level it occupies reads as an axis
+#: on the strength of two branches alone. A two-member level is the hard case: with a
+#: single neighbour each, "both manufacturers happen to hold the same two machine types"
+#: has exactly the shape of a year axis, and nothing inside those two branches tells
+#: them apart.
 _MINIMUM_AXIS = 2
+
+#: How many branches a two-member level must divide before it reads as an axis anyway.
+#: What a coincidence cannot do is keep repeating: two manufacturers may happen to hold
+#: the same two machine types, but a level that splits *every* branch the same way is
+#: what an axis is, and a corpus carrying `2023/2024` under four clients is as ordinary
+#: as one carrying `2022/2023/2024`. Requiring two members to span more branches than
+#: three members need is what lets the thin case through without letting the coincidence
+#: through with it. Below this the tie is still broken towards asking, because asking
+#: back costs a question while suppressing costs a confident answer about the wrong
+#: branch.
+_THIN_AXIS_BRANCHES = 3
 
 
 def _coordinate_names(folders: Sequence[Folder]) -> frozenset[str]:
@@ -213,9 +223,13 @@ def _coordinate_names(folders: Sequence[Folder]) -> frozenset[str]:
         if len(found) < 2 or len({folder.branch for folder in found}) < 2:
             continue
         vocabularies = [beside(folder) for folder in found]
-        if any(
-            vocabulary is None or len(vocabulary) < _MINIMUM_AXIS
-            for vocabulary in vocabularies
+        # No neighbours at all is no division, and nothing undivided is an axis. One
+        # neighbour is a division, but a thin one, and it has to be repeated across more
+        # branches before the repetition means anything.
+        if any(not vocabulary for vocabulary in vocabularies):
+            continue
+        if any(len(vocabulary) < _MINIMUM_AXIS for vocabulary in vocabularies) and (
+            len({folder.branch for folder in found}) < _THIN_AXIS_BRANCHES
         ):
             continue
         if all(

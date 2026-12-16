@@ -220,10 +220,11 @@ def test_a_name_is_not_an_axis_just_because_its_level_is_thin():
 
 
 def test_two_branches_divided_the_same_two_ways_are_not_read_as_an_axis():
-    """One neighbour each is not a division: "both manufacturers happen to hold the
-    same two machine types" has the shape of a two-member axis and nothing structural
-    tells them apart. Suppressing is the direction that fails silently, so the tie is
-    broken towards asking."""
+    """"Both manufacturers happen to hold the same two machine types" has exactly the
+    shape of a year axis, and nothing inside two branches tells them apart. Two
+    branches is also as far as a coincidence reaches, which is why a two-member level
+    has to be repeated across more of them before the repetition counts. Suppressing is
+    the direction that fails silently, so until then the tie is broken towards asking."""
     parallel = (
         Folder("Hagedorn", "c/Hagedorn", 1, ("Hagedorn",), ("XTC27", "VR88D")),
         Folder("XTC27", "c/Hagedorn/XTC27", 2, ("Hagedorn", "XTC27"), ("B2BC",), "Maschinentyp"),
@@ -247,6 +248,44 @@ def test_a_year_stays_an_axis_when_the_level_is_wide_enough():
     """The guard above must not cost the case it was built around: three years at each
     client leave two names beside every one of them, and those coincide."""
     assert clarify("Welche Risiken wurden 2023 gemeldet?", CORPUS) is None
+
+
+def test_a_two_year_corpus_is_still_divided_along_its_years():
+    """A corpus keeping two years rather than three is an ordinary shape, and `2024` in
+    it locates a question exactly as `2024` does beside two other years. Requiring two
+    names beside every occurrence excluded the whole class, so every client's copy of
+    the thinner axis became a thing to choose between and the clarifier refused a
+    question the corpus answers whole. What separates it from the coincidence above is
+    how far it repeats: four clients divided the same way is what an axis is."""
+    clients = ("Weser", "Nordlicht", "Suedwerk", "Ostsee")
+    projects = {
+        "Weser": ("Projekt Atlas", "Projekt Kompass"),
+        "Nordlicht": ("Projekt Atlas", "Projekt Windfeld"),
+        "Suedwerk": ("Projekt Delta", "Projekt Sonne"),
+        "Ostsee": ("Projekt Nord", "Projekt Welle"),
+    }
+    years = ("2023", "2024")
+    thin_axis = []
+    for client in clients:
+        thin_axis.append(Folder(client, f"c/{client}", 1, (client,), years))
+        for year in years:
+            below = projects[client]
+            thin_axis.append(
+                Folder(year, f"c/{client}/{year}", 2, (client, year), below, "Jahr")
+            )
+            for project in below:
+                thin_axis.append(
+                    Folder(
+                        project,
+                        f"c/{client}/{year}/{project}",
+                        3,
+                        (client, year, project),
+                        (),
+                        "Projekt",
+                    )
+                )
+
+    assert clarify("Welche Risiken wurden 2024 gemeldet?", tuple(thin_axis)) is None
 
 
 def test_every_choice_offered_can_actually_be_asked_for():
